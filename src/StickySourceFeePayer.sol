@@ -11,16 +11,15 @@ import {IStickySourceCollector} from "./interfaces/IStickySourceCollector.sol";
 import {IStickySourceFeePayer} from "./interfaces/IStickySourceFeePayer.sol";
 
 /// @notice Pays a collector's bridge fees separately from its reserved reward principal and returns each caller's
-/// fee tokens and source-chain native refunds.
+/// source-chain transport refunds.
 /// @dev Only the configured collector can operate this child, and it authenticates the sucker and backing-token route
-/// before submission. Fee-project tokens received during submission belong to that submission's caller; the balance
-/// delta includes any tokens donated during the same call and does not authenticate their mint provenance. Preexisting
-/// token donations and forced native currency remain here. This child has no allowance over parent tokens, native
-/// receive handler, owner, general rescue operation or arbitrary-call entrypoint and must never receive reserved
-/// splits. Its configured collector can contribute the full native balance to the protocol fee project when a
-/// destination refund or forced transfer cannot be attributed to a delivery caller.
+/// before submission. The sucker pays the registry fee with the caller as `feeBeneficiary`, so fee-project tokens go
+/// directly to the caller without passing through this child. Preexisting token donations and forced native currency
+/// remain here. This child has no allowance over parent tokens, native receive handler, owner, general rescue
+/// operation or arbitrary-call entrypoint and must never receive reserved splits. Its configured collector can
+/// contribute the full native balance to the protocol fee project when a destination refund or forced transfer cannot
+/// be attributed to a delivery caller.
 contract StickySourceFeePayer is IStickySourceFeePayer {
-    // A library that safely returns the fee tokens received during this submission.
     //*********************************************************************//
     // --------------------------- custom errors ------------------------- //
     //*********************************************************************//
@@ -214,10 +213,10 @@ contract StickySourceFeePayer is IStickySourceFeePayer {
     // -------------------------- internal views ------------------------- //
     //*********************************************************************//
 
-    /// @notice Requires both source-chain caller-scoped native refund ledgers to be empty for this child.
-    /// @dev Checking before submission isolates callers; checking after both claims rejects partial refunds or
-    /// credit introduced during a refund callback.
-    /// @param sucker The authenticated route whose refund balances are checked.
+    /// @notice Requires the source-chain transport refund ledger to be empty for this child.
+    /// @dev Checking before submission isolates callers; checking after the claim rejects partial refunds or credit
+    /// introduced during a refund callback.
+    /// @param sucker The authenticated route whose refund balance is checked.
     function _requireNoRetainedCredit(IJBSucker sucker) internal view {
         // Transport overpayments belong to one atomic submission and refund. Retained registry fees are not checked:
         // they belong to the fee project and may legitimately sit on the sucker across submissions.

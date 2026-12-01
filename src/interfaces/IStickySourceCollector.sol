@@ -137,7 +137,8 @@ interface IStickySourceCollector is IJBSplitHook {
     /// remains valid because the destination remints the leaf's project-token count. A caller-sensitive custom cashout
     /// hook may make preview and execution differ; a failed minimum restores custody and liabilities for another
     /// attempt. Native finality, destination claim and receiver settlement remain separate after source submission
-    /// succeeds. The fee child returns source-chain retained registry and transport refunds to this caller. A matching
+    /// succeeds. The fee child returns source-chain retained transport refunds to this caller; any retained registry fee
+    /// stays on the sucker for the fee project with this caller as its fee beneficiary. A matching
     /// destination-family collector can separately contribute an unattributed raw native refund to the protocol fee
     /// project; this call does not reimburse the caller or recover an aliased gateway refund.
     /// @param sourceProjectId The project whose attributed reserved-token custody is being delivered.
