@@ -118,6 +118,11 @@ interface IStickyHook is IJBRulesetDataHook, IJBPayHook, IJBCashOutHook {
     /// @return isPaying Whether a payment's minted shares are still waiting for their tranche.
     function isPayingFor(uint256 projectId) external view returns (bool isPaying);
 
+    /// @notice Whether a token is registered as a project's Sticky share token on this hook.
+    /// @param token The token address to check.
+    /// @return isRegistered Whether the token is currently registered with this hook.
+    function isRegisteredToken(address token) external view returns (bool isRegistered);
+
     /// @notice Whether a holder allows a sender to add stakes to their position.
     /// @param projectId The ID of the sticky project to check.
     /// @param holder The holder whose position would be added to.

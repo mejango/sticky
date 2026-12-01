@@ -177,6 +177,10 @@ contract StickyHook is ERC165, ERC2771Context, IStickyHook {
     /// @custom:param granter The address allowed to airdrop.
     mapping(uint256 projectId => mapping(address granter => bool)) public override isGranterOf;
 
+    /// @notice Whether a token is registered as a project's Sticky share token on this hook.
+    /// @custom:param token The token address to check.
+    mapping(address token => bool) public override isRegisteredToken;
+
     /// @notice Whether a holder allows a sender to add stakes to their position.
     /// @custom:param projectId The ID of the sticky project the trust applies to.
     /// @custom:param holder The holder whose position the sender can add to.
@@ -557,10 +561,15 @@ contract StickyHook is ERC165, ERC2771Context, IStickyHook {
         // Only the launch deployer may choose the token trusted to report this project's ownership changes.
         if (msg.sender != _deployer) revert StickyHook_Unauthorized({caller: msg.sender, deployer: _deployer});
 
+        // Clear any prior reverse-lookup entry before replacing the project's registered token.
+        address previousToken = tokenOf[projectId];
+        if (previousToken != address(0)) isRegisteredToken[previousToken] = false;
+
         // Bind movement reports to the share token so external callers cannot change position accounting.
         // The SetToken event below records both the project and the token receiving this permission.
         // forge-lint: disable-next-line(missing-events-access-control)
         tokenOf[projectId] = token;
+        if (token != address(0)) isRegisteredToken[token] = true;
 
         // Expose the token binding so consumers can identify the authoritative share supply and movement source.
         emit SetToken({projectId: projectId, token: token, caller: msg.sender});

@@ -832,21 +832,13 @@ contract StickyDistributor is JBDistributor, IStickyDistributor {
     //*********************************************************************//
 
     /// @notice Whether the Sticky hook tracks tranches for a token.
-    /// @dev Reads the token's project through a low-level call so a beneficiary that is not a Sticky token, or not a
-    /// contract at all, reports unregistered instead of reverting a split.
+    /// @dev Reads the hook's reverse lookup directly so checking registration is fail-closed and never depends on an
+    /// untrusted low-level call to `hook`.
     /// @param hook The token to check.
     /// @return isRegistered Whether the token is the Sticky hook's registered token for its project.
     function _isRegisteredStickyToken(address hook) internal view returns (bool isRegistered) {
-        // An arbitrary beneficiary may not expose a project ID; treat any failure or malformed answer as unregistered.
-        // A typed call would revert on an answer it cannot decode, which a split must survive.
-        // forge-lint: disable-next-line(low-level-calls)
-        (bool success, bytes memory data) = hook.staticcall(abi.encodeCall(IStickyToken.PROJECT_ID, ()));
-
-        // Anything other than one word is not a Sticky token's project ID.
-        if (!success || data.length != 32) return false;
-
-        // Only the token the hook records movements from is a valid tenure source for its project.
-        isRegistered = STICKY_HOOK.tokenOf(abi.decode(data, (uint256))) == hook;
+        // Only tokens registered on the trusted Sticky hook are valid tenure sources.
+        isRegistered = STICKY_HOOK.isRegisteredToken(hook);
     }
 
     /// @notice Reverts unless the caller is the holder encoded in each token ID.

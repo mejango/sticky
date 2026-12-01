@@ -386,7 +386,8 @@ contract StickySourceCollector is IStickySourceCollector, ReentrancyGuard {
     /// remains valid because the destination remints the leaf's project-token count. A caller-sensitive custom cashout
     /// hook may make preview and execution differ; a failed minimum restores custody and liabilities for another
     /// attempt. Native finality, destination claim and receiver settlement remain separate after source submission
-    /// succeeds. The fee child returns source-chain retained registry and transport refunds to this caller. A matching
+    /// succeeds. The fee child returns source-chain retained transport refunds to this caller; any retained registry fee
+    /// stays on the sucker for the fee project with this caller as its fee beneficiary. A matching
     /// destination-family collector can separately contribute an unattributed raw native refund to the protocol fee
     /// project; this call does not reimburse the caller or recover an aliased gateway refund.
     /// @param sourceProjectId The project whose attributed reserved-token custody is being delivered.
@@ -396,6 +397,8 @@ contract StickySourceCollector is IStickySourceCollector, ReentrancyGuard {
     /// @param sucker The project's registered source sucker with a peer on the configured home chain and usable
     /// backing mapping.
     /// @param backingToken The source terminal token to cash out and bridge, including a supported mapped ERC-20.
+    /// @param messagingGasLimit The destination gas limit the sucker requests from the bridge. There is no protocol
+    /// default; size it by simulating the home chain's `fromRemote`.
     /// @return leafIndex The newly prepared leaf's index in the selected backing asset's source outbox.
     function send(
         uint256 sourceProjectId,
@@ -403,7 +406,8 @@ contract StickySourceCollector is IStickySourceCollector, ReentrancyGuard {
         uint256 groupId,
         uint256 amount,
         IJBSucker sucker,
-        address backingToken
+        address backingToken,
+        uint256 messagingGasLimit
     )
         external
         payable
@@ -431,10 +435,11 @@ contract StickySourceCollector is IStickySourceCollector, ReentrancyGuard {
         });
 
         // The child has no source allowance; fee-triggered reserve callbacks can only add attributed parent custody.
-        (uint256 feeTokenCount, uint256 refundedFee, uint256 refundedTransportPayment) = FEE_PAYER.send{
-            value: msg.value
-        }({
-            sucker: sucker, backingToken: backingToken, beneficiary: payable(msg.sender)
+        uint256 refundedTransportPayment = FEE_PAYER.send{value: msg.value}({
+            sucker: sucker,
+            backingToken: backingToken,
+            beneficiary: payable(msg.sender),
+            messagingGasLimit: messagingGasLimit
         });
         uint256 sentCount = sucker.outboxOf(backingToken).numberOfClaimsSent;
         if (sentCount <= leafIndex) {
@@ -453,8 +458,6 @@ contract StickySourceCollector is IStickySourceCollector, ReentrancyGuard {
             index: leafIndex,
             projectTokenCount: amount,
             minimumReclaimed: minimumReclaimed,
-            feeTokenCount: feeTokenCount,
-            refundedFee: refundedFee,
             refundedTransportPayment: refundedTransportPayment,
             caller: msg.sender
         });
@@ -593,11 +596,8 @@ contract StickySourceCollector is IStickySourceCollector, ReentrancyGuard {
         // Claim only what this delivery needs; core authenticates this contract as the holder of the credits.
         IJBController(address(DIRECTORY.controllerOf(sourceProjectId)))
             .claimTokensFor({
-                holder: address(this),
-                projectId: sourceProjectId,
-                tokenCount: amount - balance,
-                beneficiary: address(this)
-            });
+            holder: address(this), projectId: sourceProjectId, tokenCount: amount - balance, beneficiary: address(this)
+        });
         uint256 afterBalance = token.balanceOf(address(this));
         if (afterBalance < amount) {
             revert StickySourceCollector_UnexpectedClaimBalance({
@@ -636,13 +636,13 @@ contract StickySourceCollector is IStickySourceCollector, ReentrancyGuard {
         // slither-disable-next-line unused-return
         (, uint256 grossReclaimed,,) = IJBCashOutTerminal(address(terminal))
             .previewCashOutFrom({
-                holder: address(sucker),
-                projectId: sourceProjectId,
-                cashOutCount: amount,
-                tokenToReclaim: backingToken,
-                beneficiary: payable(address(sucker)),
-                metadata: ""
-            });
+            holder: address(sucker),
+            projectId: sourceProjectId,
+            cashOutCount: amount,
+            tokenToReclaim: backingToken,
+            beneficiary: payable(address(sucker)),
+            metadata: ""
+        });
         minimumReclaimed = grossReclaimed - JBFees.standardFeeAmountFrom(grossReclaimed);
 
         // Bound both custody spend and leaf identity, then leave no allowance for a later external call.
